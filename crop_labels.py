@@ -1,8 +1,12 @@
+import ctypes
 import os
 import re
 import shutil
 import sys
+import tkinter as tk
+import uuid
 from datetime import datetime
+from tkinter import filedialog
 import pymupdf
 from PIL import Image, ImageOps
 
@@ -295,6 +299,81 @@ def crop_amazon(img):
     return place_on_4x6_canvas(img, margin=40)
 
 
+def get_downloads_folder():
+    """Returns the user's Downloads folder on Windows, or None to use Windows default."""
+    if os.name == "nt":
+        try:
+            import ctypes.wintypes as wt
+
+            class GUID(ctypes.Structure):
+                _fields_ = [
+                    ("Data1", wt.DWORD),
+                    ("Data2", wt.WORD),
+                    ("Data3", wt.WORD),
+                    ("Data4", ctypes.c_ubyte * 8),
+                ]
+
+            downloads_guid = uuid.UUID("374DE290-123F-4565-9164-39C4925E467B")
+            guid = GUID(
+                downloads_guid.time_low,
+                downloads_guid.time_mid,
+                downloads_guid.time_hi_version,
+                (ctypes.c_ubyte * 8)(*downloads_guid.bytes[8:]),
+            )
+
+            shell32 = ctypes.windll.shell32
+            shell32.SHGetKnownFolderPath.argtypes = [
+                ctypes.POINTER(GUID),
+                wt.DWORD,
+                wt.HANDLE,
+                ctypes.POINTER(ctypes.c_void_p),
+            ]
+            shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+
+            ole32 = ctypes.windll.ole32
+            ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+
+            path_ptr = ctypes.c_void_p()
+            hr = shell32.SHGetKnownFolderPath(
+                ctypes.byref(guid), 0, None, ctypes.byref(path_ptr)
+            )
+            try:
+                if hr == 0 and path_ptr.value:
+                    known_path = ctypes.wstring_at(path_ptr.value)
+                    if os.path.isdir(known_path):
+                        return known_path
+            finally:
+                if path_ptr.value:
+                    ole32.CoTaskMemFree(path_ptr)
+        except Exception:
+            pass
+
+    fallback = os.path.join(os.path.expanduser("~"), "Downloads")
+    if os.path.isdir(fallback):
+        return fallback
+
+    return None
+
+
+def select_input_pdf():
+    """Opens a native file picker dialog, defaulting to the Downloads folder if available."""
+    dialog_kwargs = {
+        "title": "Select Shipping Label PDF",
+        "filetypes": [("PDF files", "*.pdf"), ("All files", "*.*")],
+    }
+    downloads_dir = get_downloads_folder()
+    if downloads_dir:
+        dialog_kwargs["initialdir"] = downloads_dir
+
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        root.attributes("-topmost", True)
+        return filedialog.askopenfilename(parent=root, **dialog_kwargs)
+    finally:
+        root.destroy()
+
+
 def prompt_carrier_choice():
     """Asks the user to manually choose a label type."""
     print("Select label type:")
@@ -306,19 +385,38 @@ def prompt_carrier_choice():
 
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    input_pdf = os.path.join(script_dir, "input.pdf")
     output_dir = os.path.join(script_dir, "output")
+
+    # Optional CLI arguments: carrier override (e.g. 1/2/3) and/or a PDF path
+    input_pdf = None
+    cli_choice = None
+    for arg in sys.argv[1:]:
+        cleaned = arg.strip()
+        if not cleaned:
+            continue
+        if cleaned.lower().endswith(".pdf") or os.path.isfile(cleaned):
+            input_pdf = cleaned
+        elif cli_choice is None:
+            cli_choice = cleaned.lower()
+
+    if not input_pdf:
+        input_pdf = select_input_pdf()
+        if not input_pdf:
+            print("No file selected. Exiting.")
+            sys.exit(0)
 
     if not os.path.exists(input_pdf):
         print(f"ERROR: Missing {input_pdf}")
         sys.exit(1)
 
+    print(f"Selected PDF: {input_pdf}")
+
     img, zoom = render_page_300dpi(input_pdf)
     text = extract_all_text(input_pdf, img)
 
     # Allow CLI override, otherwise auto-detect carrier
-    if len(sys.argv) > 1:
-        choice = sys.argv[1].strip().lower()
+    if cli_choice is not None:
+        choice = cli_choice
     else:
         detected_code, detected_name = detect_carrier_from_text(text)
         if detected_code:
@@ -330,7 +428,9 @@ def main():
             else:
                 choice = detected_code
         else:
-            print("Could not auto-detect carrier (Amazon, SpeedX, or USPS) from input.pdf.")
+            print(
+                f"Could not auto-detect carrier (Amazon, SpeedX, or USPS) from {os.path.basename(input_pdf)}."
+            )
             choice = prompt_carrier_choice()
 
     # Route by carrier and handle output naming
