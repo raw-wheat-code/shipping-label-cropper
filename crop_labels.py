@@ -1,8 +1,15 @@
-import ctypes
 import os
+import sys
+
+if __name__ == "__main__" and not os.environ.get("LABEL_CROPPER_PROMPT_SHOWN"):
+    has_pdf_arg = any(arg.strip().lower().endswith(".pdf") for arg in sys.argv[1:])
+    if not has_pdf_arg:
+        print("Please select PDF file to crop", flush=True)
+        print("(Please wait...)", flush=True)
+
+import ctypes
 import re
 import shutil
-import sys
 import tkinter as tk
 import uuid
 from datetime import datetime
