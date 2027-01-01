@@ -30,29 +30,29 @@ It automatically detects the carrier (**USPS**, **SpeedX**, or **Amazon**), appl
 
 ```text
 .
-├── crop_labels.py     # Main script (detection, OCR fallback, cropping, naming)
-├── run_crop.bat       # Double-click Windows launcher
-├── input.pdf          # Drop your source label PDF here (git-ignored)
+├── crop_labels.py     # Main script (file picker, detection, OCR fallback, cropping, naming)
+├── run.bat            # Double-click Windows launcher
 ├── output/            # Generated 4x6 PDFs (git-ignored)
 └── archive/           # Optional folder for old labels (git-ignored)
 ```
 
 ## Usage
 
-1. Place your downloaded shipping label PDF in the project folder and name it `input.pdf`.
-2. Double-click `run_crop.bat` (or run `python crop_labels.py`).
+1. Double-click `run.bat` (or run `python crop_labels.py`).
+2. Select your downloaded shipping label PDF in the Windows file picker (defaults to your Downloads folder).
 3. Press **Enter** to confirm the detected carrier (or type `n` to choose manually).
 4. For USPS/SpeedX, press **Enter** to accept the detected recipient name (or type a custom filename). Amazon returns are named automatically with a timestamp.
 5. The cropped 4×6 PDF is saved to `./output/` and opened automatically in your default PDF viewer.
 
 ### Command-Line Override
 
-You can also bypass carrier auto-detection by passing a mode argument directly:
+You can also bypass carrier auto-detection or pass a PDF path directly:
 
 ```bash
-python crop_labels.py 1   # Standard / USPS
-python crop_labels.py 2   # SpeedX
-python crop_labels.py 3   # Amazon
+python crop_labels.py 1                          # Standard / USPS (opens file picker)
+python crop_labels.py 2                          # SpeedX (opens file picker)
+python crop_labels.py 3                          # Amazon (opens file picker)
+python crop_labels.py path\to\label.pdf          # Skip file picker
 ```
 
 ## Notes
