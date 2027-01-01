@@ -1,0 +1,21 @@
+# Local input/output and archived labels
+input.pdf
+/archive/
+/output/
+
+# Registry files
+*.reg
+
+# Python cache / virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# OS / Editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
